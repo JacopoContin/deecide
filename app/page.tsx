@@ -97,6 +97,7 @@ export default function Home() {
         criteria={criteria}
         getScore={getScore}
         getWeight={getWeight}
+        onWeight={handleWeight}
         onBack={() => setStep("weighing")}
         onRestart={handleRestart}
       />
