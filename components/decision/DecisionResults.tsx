@@ -1,24 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChevronLeftIcon, InsightIcon, RestartIcon, WinnerIcon } from "@/lib/icons";
-import { DEFAULT_WEIGHT, WEIGHT_SCALE, formatSigned } from "@/lib/decision";
-import { rankOptions, reasonsFor, smallestFlip, verdictOf, type RankedOption, type Verdict } from "@/lib/results";
-import StepLayout from "./StepLayout";
+import { CheckIcon, InsightIcon, ShareIcon, WinnerIcon } from "@/lib/icons";
+import {
+  WEIGHT_SCALE,
+  countMissingScores,
+  formatSigned,
+  scoreKey,
+  type Decision,
+  type Gut,
+  type Step,
+} from "@/lib/decision";
+import {
+  accessorsFor,
+  rankOptions,
+  reasonsFor,
+  smallestFlip,
+  verdictOf,
+  type RankedOption,
+  type Verdict,
+} from "@/lib/results";
+import { shareUrl } from "@/lib/share";
 import ScoreBadge from "./ScoreBadge";
 
 type DecisionResultsProps = {
-  decisionTitle: string;
-  options: string[];
-  criteria: string[];
-  getScore: (optionIndex: number, criterionIndex: number) => number | undefined;
-  getWeight: (criterionIndex: number) => number | undefined;
-  onWeight: (criterionIndex: number, weight: number) => void;
-  onBack: () => void;
-  onRestart: () => void;
+  decision: Decision;
+  onWeight: (criterionId: string, weight: number) => void;
+  onGut: (gut: Gut) => void;
+  onGoTo: (step: Step) => void;
 };
 
 const VERDICT_TEXT: Record<Verdict, string> = {
@@ -34,18 +46,14 @@ const weightPhrase = (weight: number) =>
 const joinNames = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
 
-export default function DecisionResults({
-  decisionTitle,
-  options,
-  criteria,
-  getScore,
-  getWeight,
-  onWeight,
-  onBack,
-  onRestart,
-}: DecisionResultsProps) {
-  const weightOf = (ci: number) => getWeight(ci) ?? DEFAULT_WEIGHT;
-  const scoreOf = (oi: number, ci: number) => getScore(oi, ci) ?? 0;
+export default function DecisionResults({ decision, onWeight, onGut, onGoTo }: DecisionResultsProps) {
+  const options = decision.options.map((o) => o.name);
+  const criteria = decision.criteria.map((c) => c.name);
+  const { scoreOf, weightOf } = accessorsFor(decision);
+  const rawScore = (oi: number, ci: number) =>
+    decision.scores[scoreKey(decision.options[oi].id, decision.criteria[ci].id)];
+  const setWeight = (ci: number, w: number) => onWeight(decision.criteria[ci].id, w);
+  const missing = countMissingScores(decision);
 
   const ranking = rankOptions(options, criteria.length, scoreOf, weightOf);
   const { verdict, gap } = verdictOf(ranking);
@@ -56,8 +64,18 @@ export default function DecisionResults({
   const flip = smallestFlip(options, criteria.length, scoreOf, weightOf);
 
   return (
-    <StepLayout title={decisionTitle} stepIndex={4} footer={<ResultsFooter onBack={onBack} onRestart={onRestart} />}>
       <div className="flex flex-col gap-4">
+        {missing > 0 && (
+          <Card size="sm" className="flex-row items-center gap-3 px-4 text-sm">
+            <p className="flex-1 text-muted-foreground">
+              {missing} {missing === 1 ? "score is" : "scores are"} missing and counted as Okay (0).
+            </p>
+            <Button size="sm" variant="outline" onClick={() => onGoTo("score")}>
+              Finish scoring
+            </Button>
+          </Card>
+        )}
+
         {/* 1. The answer */}
         <Card className="items-center gap-2 bg-primary/10 px-4 py-6 text-center ring-primary/30">
           <p className="flex items-center gap-1.5 text-sm font-medium text-primary">
@@ -73,6 +91,15 @@ export default function DecisionResults({
               : `Fits your priorities ${leader.fit}/100, ${gap} ${gap === 1 ? "point" : "points"} ahead of ${runnerUp.option}`}
           </p>
         </Card>
+
+        <GutCheck
+          gut={decision.gut}
+          tie={verdict === "tie"}
+          winner={joinNames(winners.map((w) => w.option))}
+          runnerUp={runnerUp.option}
+          onGut={onGut}
+          onAddCriterion={() => onGoTo("criteria")}
+        />
 
         {/* 2. The full ranking, only worth showing beyond a head-to-head */}
         {options.length > 2 && <Ranking ranking={ranking} />}
@@ -114,7 +141,7 @@ export default function DecisionResults({
                   size="sm"
                   variant="outline"
                   className="self-start"
-                  onClick={() => onWeight(flip.criterionIndex, flip.to)}
+                  onClick={() => setWeight(flip.criterionIndex, flip.to)}
                 >
                   Try it
                 </Button>
@@ -131,12 +158,13 @@ export default function DecisionResults({
         <Breakdown
           ranking={ranking}
           criteria={criteria}
-          scoreOf={scoreOf}
+          rawScore={rawScore}
           weightOf={weightOf}
-          onWeight={onWeight}
+          onWeight={setWeight}
         />
+
+        <ShareButton decision={decision} />
       </div>
-    </StepLayout>
   );
 }
 
@@ -184,8 +212,9 @@ function Reasons({
   leader: string;
   runnerUp: string;
 }) {
-  const differing = reasons.filter((r) => r.impact !== 0);
-  const same = reasons.filter((r) => r.impact === 0);
+  const counted = reasons.filter((r) => weightOf(r.criterionIndex) > 0);
+  const differing = counted.filter((r) => r.impact !== 0);
+  const same = counted.filter((r) => r.impact === 0);
   const maxImpact = Math.max(...differing.map((r) => Math.abs(r.impact)), 1);
 
   return (
@@ -264,7 +293,14 @@ function WeightPicker({
           <span
             className={cn(
               "h-3 w-2 rounded-sm transition-colors pointer-coarse:w-2.5",
-              level.value <= value ? "bg-primary" : "bg-muted group-hover:bg-foreground/20"
+              // Level 0 ("Not important") is an outline only: nothing counts
+              level.value === 0
+                ? value === 0
+                  ? "bg-transparent ring-1 ring-primary"
+                  : "bg-muted group-hover:bg-foreground/20"
+                : level.value <= value
+                  ? "bg-primary"
+                  : "bg-muted group-hover:bg-foreground/20"
             )}
           />
         </button>
@@ -276,13 +312,13 @@ function WeightPicker({
 function Breakdown({
   ranking,
   criteria,
-  scoreOf,
+  rawScore,
   weightOf,
   onWeight,
 }: {
   ranking: RankedOption[];
   criteria: string[];
-  scoreOf: (oi: number, ci: number) => number;
+  rawScore: (oi: number, ci: number) => number | undefined;
   weightOf: (ci: number) => number;
   onWeight: (ci: number, weight: number) => void;
 }) {
@@ -310,7 +346,7 @@ function Breakdown({
           <tbody>
             {rows.map((ci) => (
               <tr key={ci} className="border-b">
-                <td className="px-4 py-2.5">
+                <td className={cn("px-4 py-2.5", weightOf(ci) === 0 && "text-muted-foreground")}>
                   <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                     <span className="break-words">{criteria[ci]}</span>
                     <WeightPicker
@@ -322,7 +358,13 @@ function Breakdown({
                 </td>
                 {ranking.map((r) => (
                   <td key={r.optionIndex} className="px-2 py-2.5 text-center">
-                    <ScoreBadge score={scoreOf(r.optionIndex, ci)} />
+                    {weightOf(ci) === 0 ? (
+                      <span className="text-xs text-muted-foreground/60">n/a</span>
+                    ) : rawScore(r.optionIndex, ci) === undefined ? (
+                      <span className="text-xs text-muted-foreground" title="Not scored yet">?</span>
+                    ) : (
+                      <ScoreBadge score={rawScore(r.optionIndex, ci)!} />
+                    )}
                   </td>
                 ))}
               </tr>
@@ -349,28 +391,110 @@ function Breakdown({
   );
 }
 
-// "New decision" wipes everything, so it is secondary and asks for a second tap
-function ResultsFooter({ onBack, onRestart }: { onBack: () => void; onRestart: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  useEffect(() => {
-    if (!confirming) return;
-    const timer = setTimeout(() => setConfirming(false), 3000);
-    return () => clearTimeout(timer);
-  }, [confirming]);
+const GUT_OPTIONS: { value: Gut; label: string }[] = [
+  { value: "happy", label: "Relieved" },
+  { value: "unsure", label: "Unsure" },
+  { value: "disappointed", label: "Disappointed" },
+];
+
+// The matrix only knows what you told it. A strong gut reaction usually means a criterion is missing.
+function GutCheck({
+  gut,
+  tie,
+  winner,
+  runnerUp,
+  onGut,
+  onAddCriterion,
+}: {
+  gut?: Gut;
+  tie: boolean;
+  winner: string;
+  runnerUp: string;
+  onGut: (gut: Gut) => void;
+  onAddCriterion: () => void;
+}) {
+  if (tie) {
+    return (
+      <Card size="sm" className="gap-2 px-4 text-sm">
+        <p className="font-medium">Gut check</p>
+        <p className="text-muted-foreground">
+          Imagine flipping a coin between {winner}. Which side are you secretly hoping for? The reason is probably a
+          criterion you haven&apos;t listed yet.
+        </p>
+        <Button size="sm" variant="outline" className="self-start" onClick={onAddCriterion}>
+          Add a criterion
+        </Button>
+      </Card>
+    );
+  }
 
   return (
-    <div className="flex gap-3">
-      <Button size="lg" variant="secondary" onClick={onBack} className="flex-1">
-        <ChevronLeftIcon data-icon="inline-start" /> Edit
+    <Card size="sm" className="gap-3 px-4 text-sm">
+      <p className="font-medium">How do you feel about {winner} winning?</p>
+      <div role="radiogroup" aria-label="Gut check" className="grid grid-cols-3 gap-2">
+        {GUT_OPTIONS.map((o) => (
+          <Button
+            key={o.value}
+            role="radio"
+            aria-checked={gut === o.value}
+            variant={gut === o.value ? "default" : "outline"}
+            size="sm"
+            onClick={() => onGut(o.value)}
+          >
+            {o.label}
+          </Button>
+        ))}
+      </div>
+      {gut === "happy" && <p className="text-muted-foreground">Your head and your gut agree. That&apos;s a good sign.</p>}
+      {gut === "unsure" && (
+        <p className="text-muted-foreground">
+          Normal for a close call. Check the tip below: if that change in importance feels plausible, it&apos;s worth
+          sleeping on.
+        </p>
+      )}
+      {gut === "disappointed" && (
+        <>
+          <p className="text-muted-foreground">
+            You were hoping for {runnerUp}. Ask yourself what it has that isn&apos;t on your list, and add it.
+          </p>
+          <Button size="sm" variant="outline" className="self-start" onClick={onAddCriterion}>
+            Add a criterion
+          </Button>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function ShareButton({ decision }: { decision: Decision }) {
+  const [copied, setCopied] = useState(false);
+
+  const share = async () => {
+    const url = shareUrl(decision);
+    if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+      try {
+        await navigator.share({ title: decision.title, url });
+        return;
+      } catch {
+        // Cancelled, or not allowed: fall back to copying
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Copy this link", url);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-center gap-1.5 pt-2">
+      <Button variant="outline" onClick={share}>
+        {copied ? <CheckIcon data-icon="inline-start" /> : <ShareIcon data-icon="inline-start" />}
+        {copied ? "Link copied" : "Share these results"}
       </Button>
-      <Button
-        size="lg"
-        variant={confirming ? "destructive" : "outline"}
-        onClick={() => (confirming ? onRestart() : setConfirming(true))}
-        className="flex-1"
-      >
-        <RestartIcon data-icon="inline-start" /> {confirming ? "Tap again to discard" : "New decision"}
-      </Button>
+      <p className="text-xs text-muted-foreground">The link carries the whole decision. Nothing is uploaded.</p>
     </div>
   );
 }

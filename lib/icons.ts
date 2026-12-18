@@ -71,7 +71,7 @@ export {
   MessageCircle as ChatIcon,
   Trophy as WinnerIcon,
   Lightbulb as InsightIcon,
-  RotateCcw as RestartIcon,
+  Share2 as ShareIcon,
 } from "lucide-react"
 
 export type { LucideIcon as IconComponent } from "lucide-react"

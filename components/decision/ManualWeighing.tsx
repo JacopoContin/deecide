@@ -1,88 +1,45 @@
 "use client";
 
 import { Fragment } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { DEFAULT_WEIGHT, type Weight } from "@/lib/decision";
-import StepLayout from "./StepLayout";
-import NavFooter from "./NavFooter";
+import { DEFAULT_WEIGHT, type Decision } from "@/lib/decision";
 import WeightScale from "./WeightScale";
 
 type ManualWeighingProps = {
-  decisionTitle: string;
-  criteria: string[];
-  weights: Weight[];
-  onWeight: (criterionIndex: number, weight: number) => void;
-  onComplete: () => void;
-  onBack: () => void;
+  decision: Decision;
+  onWeight: (criterionId: string, weight: number) => void;
 };
 
-export default function ManualWeighing({
-  decisionTitle,
-  criteria,
-  weights,
-  onWeight,
-  onComplete,
-  onBack,
-}: ManualWeighingProps) {
-  const getWeight = (criterionIndex: number) => weights.find((w) => w.criterionIndex === criterionIndex)?.weight;
-  const weighted = criteria.filter((_, i) => getWeight(i) !== undefined).length;
-  const done = weighted === criteria.length;
-
+export default function ManualWeighing({ decision, onWeight }: ManualWeighingProps) {
   return (
-    <StepLayout
-      title={decisionTitle}
-      subtitle={`Rate how important each criterion is · ${weighted}/${criteria.length} done`}
-      stepIndex={3}
-      footer={
-        <NavFooter
-          onBack={onBack}
-          onNext={onComplete}
-          nextLabel="See results"
-          nextDisabled={!done}
-        />
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <Card>
-          <CardHeader className="items-center">
-            <CardTitle className="text-lg font-semibold">Importance</CardTitle>
-            <CardAction>
-              <Badge
-                variant="secondary"
-                className={done ? "bg-success/15 text-success-foreground tabular-nums" : "tabular-nums"}
-              >
-                {weighted}/{criteria.length}
-              </Badge>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-5">
-            {criteria.map((criterion, criterionIndex) => (
-              <Fragment key={criterionIndex}>
-                {criterionIndex > 0 && <Separator />}
-                <div className="flex flex-col gap-2.5">
-                  <p className="text-sm font-medium break-words">{criterion}</p>
-                  <WeightScale
-                    label={`Importance of ${criterion}`}
-                    value={getWeight(criterionIndex)}
-                    onChange={(value) => onWeight(criterionIndex, value)}
-                  />
-                </div>
-              </Fragment>
-            ))}
-          </CardContent>
-        </Card>
+    <div className="flex flex-col gap-4">
+      <Card>
+        <CardContent className="flex flex-col gap-5">
+          {decision.criteria.map((criterion, i) => (
+            <Fragment key={criterion.id}>
+              {i > 0 && <Separator />}
+              <div className="flex flex-col gap-2.5">
+                <p className="text-sm font-medium break-words">{criterion.name}</p>
+                <WeightScale
+                  label={`Importance of ${criterion.name}`}
+                  value={decision.weights[criterion.id]}
+                  onChange={(value) => onWeight(criterion.id, value)}
+                />
+              </div>
+            </Fragment>
+          ))}
+        </CardContent>
+      </Card>
 
-        <Button
-          variant="outline"
-          onClick={() => criteria.forEach((_, index) => onWeight(index, DEFAULT_WEIGHT))}
-          className="self-center"
-        >
-          Weigh all equally
-        </Button>
-      </div>
-    </StepLayout>
+      <Button
+        variant="outline"
+        onClick={() => decision.criteria.forEach((c) => onWeight(c.id, DEFAULT_WEIGHT))}
+        className="self-center"
+      >
+        They all matter the same
+      </Button>
+    </div>
   );
 }

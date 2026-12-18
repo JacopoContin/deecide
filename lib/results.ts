@@ -1,4 +1,4 @@
-import { MAX_SCORE, MAX_WEIGHT, MIN_SCORE, MIN_WEIGHT } from "./decision";
+import { DEFAULT_WEIGHT, MAX_SCORE, MAX_WEIGHT, MIN_SCORE, MIN_WEIGHT, scoreKey, type Decision } from "./decision";
 
 export type ScoreOf = (optionIndex: number, criterionIndex: number) => number;
 export type WeightOf = (criterionIndex: number) => number;
@@ -35,7 +35,8 @@ const fitOf = (optionIndex: number, criteriaCount: number, scoreOf: ScoreOf, wei
     sum += scoreOf(optionIndex, ci) * weightOf(ci);
     totalWeight += weightOf(ci);
   }
-  if (totalWeight === 0) return 0;
+  // Nothing matters: every option is neutral
+  if (totalWeight === 0) return 50;
   return ((sum / totalWeight - MIN_SCORE) / (MAX_SCORE - MIN_SCORE)) * 100;
 };
 
@@ -116,4 +117,21 @@ export function smallestFlip(
 
   if (!best) return null;
   return { criterionIndex: best.criterionIndex, from: best.from, to: best.to, newWinner: best.newWinner };
+}
+
+// Index-based accessors for a stored decision; missing answers count as neutral
+export function accessorsFor(d: Decision) {
+  const scoreOf: ScoreOf = (oi, ci) => d.scores[scoreKey(d.options[oi].id, d.criteria[ci].id)] ?? 0;
+  const weightOf: WeightOf = (ci) => d.weights[d.criteria[ci].id] ?? DEFAULT_WEIGHT;
+  return { scoreOf, weightOf };
+}
+
+export function rankDecision(d: Decision) {
+  const { scoreOf, weightOf } = accessorsFor(d);
+  return rankOptions(
+    d.options.map((o) => o.name),
+    d.criteria.length,
+    scoreOf,
+    weightOf
+  );
 }
