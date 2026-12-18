@@ -70,6 +70,8 @@ export {
   PanelLeft as SidebarIcon,
   MessageCircle as ChatIcon,
   Trophy as WinnerIcon,
+  Lightbulb as InsightIcon,
+  Share2 as ShareIcon,
 } from "lucide-react"
 
 export type { LucideIcon as IconComponent } from "lucide-react"

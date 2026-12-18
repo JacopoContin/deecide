@@ -36,21 +36,21 @@ const GUIDE: StepGuide[] = [
     body: "Criteria are the matrix's columns. Fixing them up front means every option is judged by the same yardstick.",
   },
   {
-    title: "Score each option",
-    Illustration: ScoreIllustration,
-    Legend: ScoreLegend,
-    body: "Scoring one cell at a time turns one big gut call into small, honest judgements that are easier to make.",
-  },
-  {
     title: "Weigh your criteria",
     Illustration: WeighIllustration,
     Legend: WeightLegend,
-    body: "Weights reflect what matters most to you, so a deal-breaker counts for more than a nice-to-have.",
+    body: "Decide what matters before you rate the options, so the weights reflect your priorities rather than your favourite. A criterion marked Not important is left out entirely.",
+  },
+  {
+    title: "Score each option",
+    Illustration: ScoreIllustration,
+    Legend: ScoreLegend,
+    body: "Rate all options on one criterion at a time. Comparing them side by side keeps your judgements consistent, and many small calls are easier than one big one.",
   },
   {
     title: "Read your results",
     Illustration: ResultsIllustration,
-    body: "Each score is multiplied by its weight and summed. The highest total is the option that best fits your priorities.",
+    body: "Each score is multiplied by its importance and averaged into a fit score from 0 to 100. Change importance on this screen to see how sensitive the result is.",
   },
 ];
 

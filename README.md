@@ -1,36 +1,29 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Deecide
 
-## Getting Started
+"ดี Dee" means good in Thai. Deecide turns a hard choice into a weighted decision matrix, one small question at a time.
 
-First, run the development server:
+## How it works
+
+1. **Options**: what you're choosing between (2 or more).
+2. **Criteria**: what matters when choosing. Rename, reorder or remove at any time; answers are kept.
+3. **Weigh**: how much each criterion matters, from Not important (ignored) to Critical. Asked before scoring so the weights reflect your priorities, not your favourite.
+4. **Score**: each criterion on its own card with every option side by side, from −2 (very bad) to +2 (great).
+5. **Results**: a 0–100 fit score per option, the margin, why the winner wins, the smallest importance change that would flip the result, a gut check, and a breakdown where importance can be changed live.
+
+Decisions are saved automatically in the browser (`localStorage`) and listed on the home screen. "Share these results" puts the whole decision in the link's `#hash`, so nothing is uploaded; opening a link creates a copy.
+
+## Code map
+
+- `lib/decision.ts`: data model, scales, step rules
+- `lib/results.ts`: fit score, ranking, reasons, flip analysis
+- `lib/store.ts`: local persistence
+- `lib/share.ts`: share-link encoding
+- `components/decision/DecisionFlow.tsx`: step screens and edits
+- `components/decision/HomeScreen.tsx`: start screen and saved decisions
+
+## Develop
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
